@@ -1,0 +1,13 @@
+{
+  "manufacturer": "ge",
+  "descriptions":
+          [
+            {
+              "criteria":
+              {
+                "ProtocolName": "PRESS reference ACL"
+              },
+              "custom_entities": "voi-acl_acq-press"
+            }
+          ]
+}
