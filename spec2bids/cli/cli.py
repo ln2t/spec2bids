@@ -44,13 +44,14 @@ def run_subcommand(command, verbosity=False):
 def safe_move(src, dst):
     """Move file handling cross-device links and permission issues.
     
-    Uses copy + remove instead of move to avoid cross-device link errors
-    and permission issues when copying file metadata.
+    Uses copyfile + remove to avoid cross-device link errors
+    and permission issues when copying file metadata on NFS volumes.
     """
     try:
-        shutil.move(src, dst)
-    except (OSError, PermissionError):
-        # Cross-device move or permission issue - use copyfile without preserving metadata
+        # Try simple rename first (fastest, works on same filesystem)
+        os.rename(src, dst)
+    except OSError:
+        # Cross-device or other issue - copy content only, then remove source
         shutil.copyfile(src, dst)
         os.remove(src)
 
