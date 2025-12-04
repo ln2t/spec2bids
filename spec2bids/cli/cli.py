@@ -50,8 +50,8 @@ def safe_move(src, dst):
     try:
         shutil.move(src, dst)
     except (OSError, PermissionError):
-        # Cross-device move or permission issue - use copy without preserving metadata
-        shutil.copy(src, dst)
+        # Cross-device move or permission issue - use copyfile without preserving metadata
+        shutil.copyfile(src, dst)
         os.remove(src)
 
 
