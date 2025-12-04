@@ -10,7 +10,7 @@ import shutil
 def parse_args():
     # parse CLI arguments
     parser = argparse.ArgumentParser(description="Convert MRS data to BIDS using spec2nii")
-    parser.add_argument("-p", "--participant", nargs="?", type=str, help="Participant label, e.g. \'042\' for sub-042")
+    parser.add_argument("-p", "--participant", nargs="?", type=str, help="Participant label, e.g. '042' for sub-042")
     parser.add_argument("-d", "--directory", nargs="?", type=str, help="Directory to MRS data for the selected participant")
     parser.add_argument("-s", "--session", type=str, help="Optional session label")
     parser.add_argument("-c", "--config", nargs="?", type=str, help="Path to configuration file in .json format")
@@ -26,7 +26,9 @@ def read_config_file(config_file):
 
 
 def list_mrs_files(mrs_directory):
-    return glob(os.path.join(mrs_directory, "*"))
+    all_items = glob(os.path.join(mrs_directory, "*"))
+    # Filter out directories, only return files
+    return [item for item in all_items if os.path.isfile(item)]
 
 
 def run_subcommand(command, verbosity=False):
@@ -39,6 +41,18 @@ def run_subcommand(command, verbosity=False):
             print("Command executed successfully:", result.stdout)
 
 
+def safe_move(src, dst):
+    """Move file handling cross-device links and permission issues.
+    
+    Uses copy + remove instead of move to avoid cross-device link errors
+    and permission issues when copying file metadata.
+    """
+    try:
+        shutil.move(src, dst)
+    except (OSError, PermissionError):
+        # Cross-device move or permission issue - use copy without preserving metadata
+        shutil.copy(src, dst)
+        os.remove(src)
 
 
 def get_custom_entities(config, json_file):
@@ -89,10 +103,25 @@ def main():
         os.makedirs(output_dir, exist_ok=True)
 
     with tempfile.TemporaryDirectory() as tmp_dir:
+        # Create a mapping from output files to original files
+        file_mapping = {}
         for mrs_file in mrs_files:
             print(f"Processing file {mrs_file}")
             command = f"spec2nii {config['manufacturer']} -j --anon -o {tmp_dir} {mrs_file}"
+            
+            # Get list of files before processing
+            files_before = set(glob(os.path.join(tmp_dir, "*")))
+            
             run_subcommand(command)
+            
+            # Get list of files after processing
+            files_after = set(glob(os.path.join(tmp_dir, "*")))
+            
+            # Find the newly generated files and map them to the original
+            new_files = files_after - files_before
+            for generated_file in new_files:
+                if generated_file.endswith(".nii.gz"):
+                    file_mapping[generated_file] = mrs_file
 
         for file in glob(os.path.join(tmp_dir, "*")):
             if file.endswith(".nii.gz"):
@@ -107,11 +136,25 @@ def main():
 
                 print(f"Writing {mrs_fn} and corresponding json file...")
 
-                shutil.move(mrs_tmp, os.path.join(output_dir, mrs_fn))
-                shutil.move(json_tmp, os.path.join(output_dir, json_fn))
+                # Get the original MRS file first
+                original_mrs_file = file_mapping.get(mrs_tmp)
+                # Skip renaming if this is a reference file
+                if not mrs_tmp.endswith("_ref.nii.gz") and original_mrs_file and os.path.isfile(original_mrs_file):
+                    # Rename the original file in-place by adding .7 extension
+                    original_dir = os.path.dirname(original_mrs_file)
+                    original_filename = os.path.basename(original_mrs_file)
+                    mrs_renamed_file = os.path.join(original_dir, f"{os.path.splitext(original_filename)[0]}.7")
+                    
+                    # Security check: ensure target file doesn't already exist
+                    if os.path.exists(mrs_renamed_file):
+                        print(f"Warning: Target file {mrs_renamed_file} already exists. Skipping rename to avoid overwriting.")
+                    else:
+                        print(f"Rename original file in-place: {original_mrs_file} -> {mrs_renamed_file}")
+                        safe_move(original_mrs_file, mrs_renamed_file)
+                elif mrs_tmp.endswith("_ref.nii.gz"):
+                    print(f"Skipping rename for reference file: {mrs_tmp}")
+                else:
+                    print(f"Warning: Could not find original file for {mrs_tmp}")
 
-
-
-
-
-
+                safe_move(mrs_tmp, os.path.join(output_dir, mrs_fn))
+                safe_move(json_tmp, os.path.join(output_dir, json_fn))
