@@ -137,11 +137,15 @@ def main():
                 session_string = f"ses-{ses}_" if ses else ""
                 suffix = "_mrsref" if mrs_tmp.endswith("_ref.nii.gz") else "_svs"
 
-                # Build filename, omitting custom_entities if None
+
+                # Build filename, omitting custom_entities if None and preventing double underscores
                 if custom_entities:
                     mrs_fn = f"sub-{sub}_{session_string}{custom_entities}{suffix}.nii.gz"
                 else:
-                    mrs_fn = f"sub-{sub}_{session_string}{suffix}.nii.gz"
+                    # Remove trailing underscore if session_string is empty or ends with _
+                    base = f"sub-{sub}_{session_string}{suffix}.nii.gz"
+                    # Replace any double underscores with single
+                    mrs_fn = base.replace("__", "_")
                 json_fn = mrs_fn.replace(".nii.gz", ".json")
 
                 print(f"Writing {mrs_fn} and corresponding json file...")
