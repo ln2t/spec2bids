@@ -71,12 +71,16 @@ def get_custom_entities(config, json_file):
                 raise ValueError(f"Criteria key in config file named {criteria_key} is invalid.")
 
         if description_is_matching:
-            matches.append(description["custom_entities"])
+            # Only append if custom_entities exists
+            matches.append(description.get("custom_entities"))
 
+    # Remove None values from matches
+    matches = [m for m in matches if m is not None]
     custom_entities = None
 
     if len(matches) == 0:
-        raise ValueError(f"No match found in {json_file}, check your config file.")
+        # No custom_entities found, return None
+        return None
     elif len(matches) == 1:
         custom_entities = matches[0]
     elif len(matches) > 1:
@@ -128,11 +132,16 @@ def main():
             if file.endswith(".nii.gz"):
                 mrs_tmp = file
                 json_tmp = file.replace(".nii.gz", ".json")
+
                 custom_entities = get_custom_entities(config, json_tmp)
                 session_string = f"ses-{ses}_" if ses else ""
                 suffix = "_mrsref" if mrs_tmp.endswith("_ref.nii.gz") else "_svs"
 
-                mrs_fn = f"sub-{sub}_{session_string}{custom_entities}{suffix}.nii.gz"
+                # Build filename, omitting custom_entities if None
+                if custom_entities:
+                    mrs_fn = f"sub-{sub}_{session_string}{custom_entities}{suffix}.nii.gz"
+                else:
+                    mrs_fn = f"sub-{sub}_{session_string}{suffix}.nii.gz"
                 json_fn = mrs_fn.replace(".nii.gz", ".json")
 
                 print(f"Writing {mrs_fn} and corresponding json file...")
