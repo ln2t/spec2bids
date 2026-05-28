@@ -12,6 +12,7 @@ setup(
     author='Antonin Rovai',
     author_email='antonin.rovai@hubruxelles.be',
     description='Facilitate BIDS formatting of MRS data, based on spec2nii',
+    python_requires='>=3.11',
     packages=find_packages(),
     install_requires=read_requirements(),
     entry_points={
