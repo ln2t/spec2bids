@@ -19,7 +19,7 @@ Facilitate BIDS formatting of MRS (Magnetic Resonance Spectroscopy) data, based 
 
 ### Prerequisites
 
-- Python 3.8 or higher
+- Python 3.11 or higher
 - [spec2nii](https://github.com/wtclarke/spec2nii) must be installed and available in your PATH
 
 ### Install from source
@@ -203,7 +203,7 @@ output_dir/
 
 ## Dependencies
 
-- Python ≥ 3.8
+- Python >= 3.11
 - spec2nii
 - nibabel
 - numpy
