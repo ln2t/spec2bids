@@ -7,6 +7,24 @@ import tempfile
 import shutil
 
 
+# Metadata removed from every output when anonymization is on (the default).
+# It mirrors what dcm2niix drops from BIDS sidecars with "-ba y" (the dcm2bids
+# setting used in the lab), plus the NIfTI-MRS equivalents of those fields.
+ANONYMIZED_KEYS = [
+    # Identity (dcm2niix -ba y; NIfTI-MRS PatientDoB)
+    "PatientName", "PatientID", "PatientBirthDate", "PatientDoB",
+    "AccessionNumber", "ReferringPhysicianName",
+    # Demographics (dcm2niix -ba y)
+    "PatientSex", "PatientAge", "PatientSize", "PatientWeight",
+    # DICOM identifiers (dcm2niix -ba y)
+    "StudyInstanceUID", "SeriesInstanceUID", "StudyID",
+    # Acquisition date (dcm2niix -ba y; NIfTI-MRS AcquisitionStartTime holds the date)
+    "AcquisitionDateTime", "AcquisitionStartTime",
+    # Path to the original raw file (removed by spec2nii --anon)
+    "OriginalFile",
+]
+
+
 def parse_args():
     # parse CLI arguments
     parser = argparse.ArgumentParser(description="Convert MRS data to BIDS using spec2nii")
@@ -22,6 +40,8 @@ def read_config_file(config_file):
     with open(config_file, "r") as fp:
         config = json.load(fp)
     config["spec2nii_args"] = config.get("spec2nii_args", "-h")
+    # Anonymize outputs unless the config explicitly sets "anonymize": false
+    config["anonymize"] = config.get("anonymize", True)
     return config
 
 
@@ -54,6 +74,34 @@ def safe_move(src, dst):
         # Cross-device or other issue - copy content only, then remove source
         shutil.copyfile(src, dst)
         os.remove(src)
+
+
+def _strip_keys(metadata, keys):
+    """Return a copy of a (possibly nested) dict without the given keys."""
+    if isinstance(metadata, dict):
+        return {k: _strip_keys(v, keys) for k, v in metadata.items() if k not in keys}
+    if isinstance(metadata, list):
+        return [_strip_keys(v, keys) for v in metadata]
+    return metadata
+
+
+def anonymize_json(json_file, keys=ANONYMIZED_KEYS):
+    """Remove identifying keys from a JSON sidecar, in place."""
+    if not os.path.isfile(json_file):
+        return
+    with open(json_file, "r") as fp:
+        metadata = json.load(fp)
+    with open(json_file, "w") as fp:
+        json.dump(_strip_keys(metadata, keys), fp, indent=4)
+
+
+def anonymize_nifti_mrs(nii_file, keys=ANONYMIZED_KEYS):
+    """Remove identifying keys from the NIfTI-MRS header extension, in place."""
+    from nifti_mrs.nifti_mrs import NIFTI_MRS
+    from spec2nii.anonymise import anon_nifti_mrs
+
+    img = anon_nifti_mrs(NIFTI_MRS(nii_file), extra_keys=list(keys))
+    img.save(nii_file)
 
 
 def get_custom_entities(config, json_file):
@@ -134,6 +182,12 @@ def main():
                 json_tmp = file.replace(".nii.gz", ".json")
 
                 custom_entities = get_custom_entities(config, json_tmp)
+
+                # Like dcm2niix "-ba y": strip identifying metadata before
+                # anything is written to the BIDS output directory.
+                if config["anonymize"]:
+                    anonymize_nifti_mrs(mrs_tmp)
+                    anonymize_json(json_tmp)
                 session_string = f"ses-{ses}_" if ses else ""
                 suffix = "_mrsref" if mrs_tmp.endswith("_ref.nii.gz") else "_svs"
 
